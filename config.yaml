@@ -12,6 +12,14 @@ receivers:
       grpc:
         endpoint: 127.0.0.1:18889
 
+# The file exporter has no sending_queue, so without this processor every OTLP
+# request waits for its own JSON write to the archive before the client gets a
+# response, and any stall there reaches the client (harmonic's SDK exporters
+# give up after 1 s). The batch processor acknowledges the request as soon as
+# it is buffered and runs the exports in the background.
+processors:
+  batch: {}
+
 exporters:
   otlphttp/aspire:
     endpoint: http://localhost:4319
@@ -30,14 +38,24 @@ exporters:
       max_backups: 3
 
 service:
-  # No collector self-telemetry server (would grab a port and add noise).
+  # Self-metrics (queue sizes, send/enqueue failures, batch timings) on a
+  # localhost-only Prometheus endpoint; check-otelcol.ps1 reads it. Port 8888 is
+  # Jaeger's, so use the next one after the OTLP receiver.
   telemetry:
     metrics:
-      level: none
+      level: normal
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 127.0.0.1
+                port: 18891
   pipelines:
     traces:
       receivers: [otlp]
+      processors: [batch]
       exporters: [otlphttp/aspire, otlphttp/jaeger, file/archive]
     logs:
       receivers: [otlp]
+      processors: [batch]
       exporters: [otlphttp/aspire, file/archive]   # Jaeger 404s on /v1/logs - logs to Aspire only
