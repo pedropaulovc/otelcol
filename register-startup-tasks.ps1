@@ -51,5 +51,23 @@ foreach ($t in $tasks) {
     Write-Host "Registered scheduled task '$($t.Name)'  ->  $($t.Script)"
 }
 
+# Liveness probe for the Collector every 10 minutes; one line per run in
+# bin\otelcol\liveness.log (FAIL lines say which check tripped).
+$checkScript = "$root\check-otelcol.ps1"
+$checkAction = New-ScheduledTaskAction -Execute $ps `
+                -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$checkScript`" -Log"
+$checkTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date `
+                -RepetitionInterval (New-TimeSpan -Minutes 10)
+# Priority 4 = normal: at the task default (7, below normal) the probe itself can
+# be starved on a busy box and report the Collector as slow.
+$checkSettings = New-ScheduledTaskSettingsSet `
+                -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+                -StartWhenAvailable -MultipleInstances IgnoreNew `
+                -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -Priority 4
+Register-ScheduledTask -TaskName 'OTel-Collector-Liveness' `
+    -Description 'OTel fan-out Collector liveness: OTLP POST latency + exporter queues -> bin\otelcol\liveness.log' `
+    -Action $checkAction -Trigger $checkTrigger -Principal $principal -Settings $checkSettings -Force | Out-Null
+Write-Host "Registered scheduled task 'OTel-Collector-Liveness'  ->  $checkScript (every 10 min)"
+
 $when = if ($AtStartup) { 'at machine boot (SYSTEM)' } else { "at logon of $env:USERNAME" }
 Write-Host "Done. The OTel viewer stack will start $when."

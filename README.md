@@ -26,7 +26,8 @@ your app  --OTLP :18890/:18889-->  Collector  --+--> Aspire  :4319/:4320  (trace
 # 1. download dotnet runtime + Aspire + Jaeger + Collector into ./bin (gitignored)
 powershell -ExecutionPolicy Bypass -File .\bootstrap.ps1
 
-# 2. register the three auto-start tasks (start at logon; -AtStartup for boot-as-SYSTEM)
+# 2. register the auto-start tasks (start at logon; -AtStartup for boot-as-SYSTEM)
+#    plus OTel-Collector-Liveness, which runs check-otelcol.ps1 every 10 minutes
 powershell -ExecutionPolicy Bypass -File .\register-startup-tasks.ps1
 ```
 
@@ -38,6 +39,9 @@ against the freshly downloaded collector before finishing.
 
 - `bootstrap.ps1` — download all binaries into `./bin/`
 - `register-startup-tasks.ps1` — (re)register the `OTel-*` scheduled tasks
+- `check-otelcol.ps1` — liveness check: OTLP POST latency on :18890 and exporter
+  queue fill from the Collector's self-metrics on :18891; exits 1 on a breach.
+  The liveness task appends one line per run to `bin/otelcol/liveness.log`.
 - `start-otelcol.ps1` / `start-aspire.ps1` / `start-jaeger.ps1` — launchers (self-locating via `$PSScriptRoot`)
 - `config.yaml` — Collector fan-out config
 - `bin/` — downloaded binaries + logs (gitignored)
@@ -56,4 +60,10 @@ be moved or cloned anywhere.
   to Aspire only.
 - Collector exporters use `compression: none` — Aspire's OTLP/HTTP receiver can't
   decode gzip (returns 500 invalid-wire-type).
+- The Collector pipelines run through the `batch` processor. The file exporter
+  has no sending queue, so without it each OTLP request waited for its own write
+  to the on-disk archive before the client got a response, and any stall there
+  reached SDK clients with short export deadlines (1 s in harmonic-analyzer).
+- Collector self-metrics are on `http://127.0.0.1:18891/metrics` (Prometheus
+  text); `:8888`, the usual port, belongs to Jaeger.
 - All three viewers are in-memory; restarting a component clears its telemetry.
