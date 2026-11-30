@@ -2,7 +2,9 @@
 #   - an OTLP/HTTP POST to :18890 takes longer than -MaxMs (SDK clients such as
 #     harmonic-analyzer's give up after 1 s and drop the batch), or fails;
 #   - an exporter's sending queue is more than 80 % full (a dead or slow viewer);
-#   - the self-metrics endpoint (:18891, see config.yaml) does not answer.
+#   - the self-metrics endpoint (:18891, see config.yaml) does not answer;
+#   - otelcol.exe is not running, or runs below normal priority (it then answers
+#     late whenever the box is CPU-saturated; start-otelcol.ps1 sets AboveNormal).
 # Send/enqueue failure counters are printed for context; they are cumulative
 # since the Collector started, so they do not fail the check on their own.
 #
@@ -52,6 +54,17 @@ $max = $sorted[-1]
 if ($max -gt $MaxMs) {
     $slow = @($lat | Where-Object { $_ -gt $MaxMs }).Count
     $problems.Add(('{0}/{1} POSTs slower than {2} ms (max {3:N0} ms)' -f $slow, $Samples, $MaxMs, $max))
+}
+
+$collector = @(Get-Process otelcol -ErrorAction SilentlyContinue)
+if (-not $collector) {
+    $problems.Add('otelcol.exe is not running')
+} else {
+    foreach ($proc in $collector) {
+        if ($proc.PriorityClass -in 'BelowNormal', 'Idle') {
+            $problems.Add("otelcol pid $($proc.Id) runs at $($proc.PriorityClass) priority")
+        }
+    }
 }
 
 $failed = 'n/a'

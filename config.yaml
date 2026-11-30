@@ -14,9 +14,9 @@ receivers:
 
 # The file exporter has no sending_queue, so without this processor every OTLP
 # request waits for its own JSON write to the archive before the client gets a
-# response, and any stall there reaches the client (harmonic's SDK exporters
-# give up after 1 s). The batch processor acknowledges the request as soon as
-# it is buffered and runs the exports in the background.
+# response. The batch processor acknowledges the request as soon as it is
+# buffered and runs the exports in the background. (The client timeouts seen in
+# Nov 2026 were CPU starvation, fixed by priority in start-otelcol.ps1.)
 processors:
   batch: {}
 
