@@ -60,10 +60,14 @@ be moved or cloned anywhere.
   to Aspire only.
 - Collector exporters use `compression: none` — Aspire's OTLP/HTTP receiver can't
   decode gzip (returns 500 invalid-wire-type).
+- `start-otelcol.ps1` raises the Collector to AboveNormal priority. The
+  scheduled task runs below normal and the Collector inherited that; whenever
+  the box was CPU-saturated it answered OTLP requests up to seconds late, past
+  the 1 s export deadline of harmonic-analyzer's SDK clients. It uses almost no
+  CPU. `check-otelcol.ps1` fails if it ever runs below normal again.
 - The Collector pipelines run through the `batch` processor. The file exporter
-  has no sending queue, so without it each OTLP request waited for its own write
-  to the on-disk archive before the client got a response, and any stall there
-  reached SDK clients with short export deadlines (1 s in harmonic-analyzer).
+  has no sending queue, so without it each OTLP request waits for its own write
+  to the on-disk archive before the client gets a response.
 - Collector self-metrics are on `http://127.0.0.1:18891/metrics` (Prometheus
   text); `:8888`, the usual port, belongs to Jaeger.
 - All three viewers are in-memory; restarting a component clears its telemetry.

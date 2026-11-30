@@ -17,4 +17,9 @@ $p = Start-Process -FilePath $exe -ArgumentList "--config", "`"$cfg`"" `
         -WorkingDirectory $root `
         -RedirectStandardOutput $log -RedirectStandardError "$log.err" `
         -PassThru -WindowStyle Hidden
+# The scheduled task runs this script below normal (task priority 7) and the
+# Collector would inherit that. On a CPU-saturated box it then waited behind
+# every normal-priority process and answered OTLP requests late, past the 1 s
+# SDK export deadline. It uses almost no CPU, so run it above normal.
+$p.PriorityClass = 'AboveNormal'
 Write-Host "otelcol PID $($p.Id) -> OTLP in :18890 (HTTP) / :18889 (gRPC); fanning to Aspire :4319 + Jaeger :4318"
