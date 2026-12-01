@@ -7,6 +7,16 @@
 #   -AtStartup: trigger AT MACHINE BOOT as SYSTEM (session 0). Requires running
 #               THIS script from an elevated (Administrator) PowerShell.
 #
+# In default mode the liveness task launches powershell.exe through
+# `conhost.exe --headless`. A console program started straight from Task
+# Scheduler gets a visible console window (Windows Terminal's OpenConsole on
+# Windows 11) before -WindowStyle Hidden takes effect, so the 10-minute probe
+# flashed a window on the desktop. conhost --headless exits 0 whatever the script
+# returns, so check-otelcol.ps1 writes every outcome, errors included, to
+# liveness.log. The start-* tasks launch powershell.exe directly: their daemons
+# would inherit the headless console and keep the task Running, and they only
+# run once per logon. -AtStartup runs in session 0, which has no desktop.
+#
 # Re-runnable: existing tasks of the same name are replaced (-Force). Localhost
 # ports are reachable from your browser regardless of which session hosts them.
 #
@@ -18,6 +28,7 @@ param([switch]$AtStartup)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $ps   = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+$psArgs = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File'
 
 $tasks = @(
     @{ Name = 'OTel-Collector'; Script = "$root\start-otelcol.ps1";
@@ -44,8 +55,7 @@ $settings = New-ScheduledTaskSettingsSet `
                 -ExecutionTimeLimit ([TimeSpan]::Zero)
 
 foreach ($t in $tasks) {
-    $action = New-ScheduledTaskAction -Execute $ps `
-                -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$($t.Script)`""
+    $action = New-ScheduledTaskAction -Execute $ps -Argument "$psArgs `"$($t.Script)`""
     Register-ScheduledTask -TaskName $t.Name -Description $t.Desc `
         -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
     Write-Host "Registered scheduled task '$($t.Name)'  ->  $($t.Script)"
@@ -54,8 +64,9 @@ foreach ($t in $tasks) {
 # Liveness probe for the Collector every 10 minutes; one line per run in
 # bin\otelcol\liveness.log (FAIL lines say which check tripped).
 $checkScript = "$root\check-otelcol.ps1"
-$checkAction = New-ScheduledTaskAction -Execute $ps `
-                -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$checkScript`" -Log"
+$checkArgs   = "$psArgs `"$checkScript`" -Log"
+$checkAction = if ($AtStartup) { New-ScheduledTaskAction -Execute $ps -Argument $checkArgs }
+               else { New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" -Argument "--headless `"$ps`" $checkArgs" }
 $checkTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date `
                 -RepetitionInterval (New-TimeSpan -Minutes 10)
 # Priority 4 = normal: at the task default (7, below normal) the probe itself can

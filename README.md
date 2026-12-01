@@ -41,7 +41,10 @@ against the freshly downloaded collector before finishing.
 - `register-startup-tasks.ps1` — (re)register the `OTel-*` scheduled tasks
 - `check-otelcol.ps1` — liveness check: OTLP POST latency on :18890 and exporter
   queue fill from the Collector's self-metrics on :18891; exits 1 on a breach.
-  The liveness task appends one line per run to `bin/otelcol/liveness.log`.
+  The liveness task appends one line per run to `bin/otelcol/liveness.log`,
+  including a FAIL line if the check itself errors; read that, not the task's
+  Last Run Result. It launches through `conhost.exe --headless` so no console
+  window flashes every 10 minutes, and conhost always exits 0.
 - `start-otelcol.ps1` / `start-aspire.ps1` / `start-jaeger.ps1` — launchers (self-locating via `$PSScriptRoot`)
 - `config.yaml` — Collector fan-out config
 - `bin/` — downloaded binaries + logs (gitignored)
