@@ -27,9 +27,7 @@ your app  --OTLP :18890/:18889-->  Collector  --+--> Aspire  :4319/:4320  (trace
 powershell -ExecutionPolicy Bypass -File .\bootstrap.ps1
 
 # 2. register the auto-start tasks (start at logon; -AtStartup for boot-as-SYSTEM)
-#    plus OTel-Collector-Liveness, which runs check-otelcol.ps1 every 10 minutes.
-#    Run elevated: the liveness task uses S4U ("run whether user is logged on or
-#    not") so its console doesn't flash on the desktop, and S4U needs admin.
+#    plus OTel-Collector-Liveness, which runs check-otelcol.ps1 every 10 minutes
 powershell -ExecutionPolicy Bypass -File .\register-startup-tasks.ps1
 ```
 
@@ -43,7 +41,9 @@ against the freshly downloaded collector before finishing.
 - `register-startup-tasks.ps1` — (re)register the `OTel-*` scheduled tasks
 - `check-otelcol.ps1` — liveness check: OTLP POST latency on :18890 and exporter
   queue fill from the Collector's self-metrics on :18891; exits 1 on a breach.
-  The liveness task appends one line per run to `bin/otelcol/liveness.log`.
+  The liveness task appends one line per run to `bin/otelcol/liveness.log`; read
+  that, not the task's Last Run Result. Tasks launch through `conhost.exe
+  --headless` so no console window flashes, and conhost always exits 0.
 - `start-otelcol.ps1` / `start-aspire.ps1` / `start-jaeger.ps1` — launchers (self-locating via `$PSScriptRoot`)
 - `config.yaml` — Collector fan-out config
 - `bin/` — downloaded binaries + logs (gitignored)
