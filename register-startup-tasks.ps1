@@ -3,7 +3,10 @@
 # folder. Run bootstrap.ps1 first to download the binaries into ./bin.
 #
 #   Default:    one task per component, triggered AT LOGON of the current user,
-#               run in the user's session. No admin elevation required.
+#               run in the user's session. OTel-Collector-Liveness instead runs
+#               S4U ("whether user is logged on or not") so its powershell.exe
+#               console doesn't flash on the desktop every 10 minutes; registering
+#               an S4U task requires running THIS script elevated.
 #   -AtStartup: trigger AT MACHINE BOOT as SYSTEM (session 0). Requires running
 #               THIS script from an elevated (Administrator) PowerShell.
 #
@@ -30,12 +33,17 @@ $tasks = @(
 
 # One-per-boot/logon trigger; keep the launched process alive indefinitely.
 if ($AtStartup) {
-    $trigger   = New-ScheduledTaskTrigger -AtStartup
-    $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+    $trigger        = New-ScheduledTaskTrigger -AtStartup
+    $principal      = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+    $checkPrincipal = $principal
 } else {
     $me        = "$env:USERDOMAIN\$env:USERNAME"
     $trigger   = New-ScheduledTaskTrigger -AtLogOn -User $me
     $principal = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive
+    # -WindowStyle Hidden only hides the console after it opens, so an Interactive
+    # task flashes a window each run. S4U runs off the desktop; the probe only
+    # needs localhost and a local file, which S4U's lack of network creds allows.
+    $checkPrincipal = New-ScheduledTaskPrincipal -UserId $me -LogonType S4U
 }
 
 $settings = New-ScheduledTaskSettingsSet `
@@ -66,7 +74,7 @@ $checkSettings = New-ScheduledTaskSettingsSet `
                 -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -Priority 4
 Register-ScheduledTask -TaskName 'OTel-Collector-Liveness' `
     -Description 'OTel fan-out Collector liveness: OTLP POST latency + exporter queues -> bin\otelcol\liveness.log' `
-    -Action $checkAction -Trigger $checkTrigger -Principal $principal -Settings $checkSettings -Force | Out-Null
+    -Action $checkAction -Trigger $checkTrigger -Principal $checkPrincipal -Settings $checkSettings -Force | Out-Null
 Write-Host "Registered scheduled task 'OTel-Collector-Liveness'  ->  $checkScript (every 10 min)"
 
 $when = if ($AtStartup) { 'at machine boot (SYSTEM)' } else { "at logon of $env:USERNAME" }

@@ -27,7 +27,9 @@ your app  --OTLP :18890/:18889-->  Collector  --+--> Aspire  :4319/:4320  (trace
 powershell -ExecutionPolicy Bypass -File .\bootstrap.ps1
 
 # 2. register the auto-start tasks (start at logon; -AtStartup for boot-as-SYSTEM)
-#    plus OTel-Collector-Liveness, which runs check-otelcol.ps1 every 10 minutes
+#    plus OTel-Collector-Liveness, which runs check-otelcol.ps1 every 10 minutes.
+#    Run elevated: the liveness task uses S4U ("run whether user is logged on or
+#    not") so its console doesn't flash on the desktop, and S4U needs admin.
 powershell -ExecutionPolicy Bypass -File .\register-startup-tasks.ps1
 ```
 
