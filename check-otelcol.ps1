@@ -20,6 +20,23 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$logPath = "$PSScriptRoot\bin\otelcol\liveness.log"
+
+function Write-Verdict([string]$Line) {
+    Write-Output $Line
+    if (-not $Log) { return }
+    New-Item -ItemType Directory -Force -Path (Split-Path $logPath) | Out-Null
+    Add-Content -Path $logPath -Value $Line
+}
+
+# The liveness task launches through `conhost.exe --headless`, which exits 0
+# whatever this script returns, so an unexpected error must still leave a FAIL
+# line in liveness.log rather than vanish.
+trap {
+    Write-Verdict ('{0:yyyy-MM-ddTHH:mm:ssK} FAIL check error: {1}' -f (Get-Date), $_.Exception.Message)
+    exit 1
+}
+
 Add-Type -AssemblyName System.Net.Http
 $otlp    = $OtlpUrl
 $metrics = $MetricsUrl
@@ -95,6 +112,5 @@ try {
 $status = if ($problems.Count) { 'FAIL' } else { 'OK' }
 $line = '{0:yyyy-MM-ddTHH:mm:ssK} {1} otlp p50={2:N1}ms max={3:N1}ms exporter_failed_items_total={4}{5}' -f `
     (Get-Date), $status, $p50, $max, $failed, $(if ($problems.Count) { '; ' + ($problems -join '; ') } else { '' })
-Write-Output $line
-if ($Log) { Add-Content -Path "$PSScriptRoot\bin\otelcol\liveness.log" -Value $line }
+Write-Verdict $line
 if ($problems.Count) { exit 1 }
